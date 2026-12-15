@@ -11,13 +11,15 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import QRCode from 'react-native-qrcode-svg';
 import { MAI_THEME } from '../config/theme';
+import { getWonPrizeLocally } from '../utils/playerPrize';
 
 export default function PremioScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ premio?: string; codigoCanje?: string }>();
+  const savedPrize = getWonPrizeLocally();
 
-  const premioNombre = params.premio || 'Regalo MAI Cosmetics';
-  const codigoCanje = params.codigoCanje || 'MAI-7777';
+  const premioNombre = params.premio || savedPrize?.premio || 'Regalo MAI Cosmetics';
+  const codigoCanje = params.codigoCanje || savedPrize?.codigoCanje || 'MAI-7777';
 
   return (
     <ScrollView contentContainerStyle={styles.scrollContent} style={styles.root}>

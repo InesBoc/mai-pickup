@@ -17,11 +17,17 @@ import {
   where,
   getDocs,
   updateDoc,
+  addDoc,
   doc,
   serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { MAI_THEME } from '../config/theme';
+import {
+  getOrCreatePlayerId,
+  findExistingPrizeForPlayer,
+  saveWonPrizeLocally,
+} from '../utils/playerPrize';
 
 function generarCodigoCanje(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -57,6 +63,31 @@ export default function EscanerScreen() {
     setValidating(true);
 
     try {
+      const playerId = getOrCreatePlayerId();
+      console.log('[CANJE] playerId:', playerId, 'codigo:', code);
+
+      const existingPrize = await findExistingPrizeForPlayer(playerId);
+      console.log('[CANJE] existingPrize:', existingPrize);
+
+      if (existingPrize) {
+        setValidating(false);
+        notify(
+          'Premio ya obtenido',
+          'Ya ganaste un premio en esta edición de Tesoros MAI. Solo se permite un premio por persona.',
+          () => {
+            setScannedLocked(false);
+            router.replace({
+              pathname: '/premio' as any,
+              params: {
+                premio: existingPrize.premio,
+                codigoCanje: existingPrize.codigoCanje,
+              },
+            });
+          }
+        );
+        return;
+      }
+
       const q = query(collection(db, 'tesoros'), where('codigoQr', '==', code));
       const snap = await getDocs(q);
 
@@ -89,10 +120,30 @@ export default function EscanerScreen() {
       const codigoCanje = generarCodigoCanje();
       const tituloPremio = data.titulo || 'Premio MAI Cosmetics';
 
+      console.log('[CANJE] actualizando tesoro:', targetDoc.id);
       await updateDoc(doc(db, 'tesoros', targetDoc.id), {
         estado: 'encontrado',
         codigoCanje,
+        encontradoPorPlayerId: playerId,
         encontradoEn: serverTimestamp(),
+      });
+
+      console.log('[CANJE] guardando en colección canjes...');
+      const canjeRef = await addDoc(collection(db, 'canjes'), {
+        playerId,
+        tesoroId: targetDoc.id,
+        codigoQr: code,
+        premio: tituloPremio,
+        codigoCanje,
+        creadoEn: serverTimestamp(),
+      });
+      console.log('[CANJE] guardado OK con id:', canjeRef.id);
+
+      saveWonPrizeLocally({
+        playerId,
+        premio: tituloPremio,
+        codigoCanje,
+        codigoQr: code,
       });
 
       setValidating(false);
@@ -104,7 +155,7 @@ export default function EscanerScreen() {
         },
       });
     } catch (error) {
-      console.error('Error al validar QR:', error);
+      console.error('[CANJE] Error al validar/guardar QR:', error);
       setValidating(false);
       notify(
         'Error de conexión',
@@ -318,7 +369,7 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
- overlayGuide: {
+  overlayGuide: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
