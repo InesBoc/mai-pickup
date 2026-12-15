@@ -25,6 +25,9 @@ export default function WelcomeScreen() {
 
   const handleSecretTap = () => {
     tapCounterRef.current += 1;
+    if (isWeb) {
+      console.log('Toque logo #', tapCounterRef.current);
+    }
     if (tapCounterRef.current >= 5) {
       tapCounterRef.current = 0;
       setShowPinModal(true);
@@ -33,10 +36,16 @@ export default function WelcomeScreen() {
 
   const handleGoToPlay = () => {
     if (isWeb && typeof window !== 'undefined') {
-      window.location.href = '/permiso';
-    } else {
+      window.alert('¡Clic detectado! Yendo a /permiso');
       router.push('/permiso' as any);
+      setTimeout(() => {
+        if (!window.location.pathname.endsWith('/permiso')) {
+          window.location.assign('/permiso');
+        }
+      }, 150);
+      return;
     }
+    router.push('/permiso' as any);
   };
 
   const handleVerifyPin = () => {
@@ -47,9 +56,9 @@ export default function WelcomeScreen() {
         router.push('/admin' as any);
         setTimeout(() => {
           if (!window.location.pathname.includes('/admin')) {
-            window.location.href = '/admin/index';
+            window.location.assign('/admin');
           }
-        }, 120);
+        }, 150);
         return;
       }
       router.push('/admin' as any);
@@ -98,14 +107,8 @@ export default function WelcomeScreen() {
         styles.screen,
         isWeb
           ? ({
-              position: 'fixed',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              width: '100vw',
-              height: '100dvh',
-              minHeight: '100vh',
+              minHeight: '100dvh',
+              width: '100%',
               boxSizing: 'border-box',
               display: 'flex',
               flexDirection: 'column',
@@ -113,8 +116,6 @@ export default function WelcomeScreen() {
               justifyContent: 'center',
               backgroundColor: MAI_THEME.background,
               padding: 20,
-              overflowY: 'auto',
-              zIndex: 1,
             } as any)
           : null,
       ]}
@@ -132,56 +133,52 @@ export default function WelcomeScreen() {
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: 16,
-                marginLeft: 'auto',
-                marginRight: 'auto',
-                position: 'relative',
-                zIndex: 2,
               } as any)
             : null,
         ]}
       >
         {/* Logo superior pequeño (5 toques para Admin) */}
         {isWeb ? (
-  <button
-    type="button"
-    onClick={handleSecretTap}
-    style={{
-      width: 68,
-      height: 68,
-      borderRadius: '50%',
-      overflow: 'hidden',
-      backgroundColor: MAI_THEME.surface,
-      border: `2.5px solid ${MAI_THEME.primary}`,
-      padding: 0,
-      cursor: 'pointer',
-      flexShrink: 0,
-    }}
-  >
-    <img
-      src="/logo-mai.png"
-      alt="Logo MAI Cosmetics"
-      style={{
-        width: '100%',
-        height: '100%',
-        objectFit: 'cover',
-        display: 'block',
-        pointerEvents: 'none',
-      }}
-    />
-  </button>
-) : (
-  <TouchableOpacity
-    activeOpacity={0.8}
-    onPress={handleSecretTap}
-    style={styles.topLogoWrapper}
-  >
-    <Image
-      source={require('../assets/images/logo-mai.png')}
-      style={styles.topLogo}
-      resizeMode="cover"
-    />
-  </TouchableOpacity>
-)}
+          <button
+            type="button"
+            onClick={handleSecretTap}
+            style={{
+              width: 68,
+              height: 68,
+              borderRadius: '50%',
+              overflow: 'hidden',
+              backgroundColor: MAI_THEME.surface,
+              border: `2.5px solid ${MAI_THEME.primary}`,
+              padding: 0,
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            <img
+              src="/logo-mai.png"
+              alt="Logo MAI Cosmetics"
+              style={{
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                display: 'block',
+                pointerEvents: 'none',
+              }}
+            />
+          </button>
+        ) : (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={handleSecretTap}
+            style={styles.topLogoWrapper}
+          >
+            <Image
+              source={require('../assets/images/logo-mai.png')}
+              style={styles.topLogo}
+              resizeMode="cover"
+            />
+          </TouchableOpacity>
+        )}
 
         {/* Ilustración central con estrellitas */}
         <View
@@ -196,7 +193,6 @@ export default function WelcomeScreen() {
                   alignItems: 'center',
                   justifyContent: 'center',
                   flexShrink: 0,
-                  pointerEvents: 'none',
                 } as any)
               : null,
           ]}
@@ -302,7 +298,6 @@ export default function WelcomeScreen() {
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
-                  pointerEvents: 'none',
                 } as any)
               : null,
           ]}
@@ -345,39 +340,36 @@ export default function WelcomeScreen() {
 
         {/* Botón principal */}
         {isWeb ? (
-  <button
-    type="button"
-    onClick={() => {
-  window.alert('¡EL CLIC FUNCIONA!');
-  handleGoToPlay();
-}}
-    style={{
-      backgroundColor: MAI_THEME.primary,
-      color: '#FFFFFF',
-      fontSize: 18,
-      fontWeight: 700,
-      letterSpacing: 0.5,
-      paddingTop: 16,
-      paddingBottom: 16,
-      paddingLeft: 40,
-      paddingRight: 40,
-      borderRadius: 18,
-      border: 'none',
-      cursor: 'pointer',
-      flexShrink: 0,
-    }}
-  >
-    ¡A jugar!  →
-  </button>
-) : (
-  <TouchableOpacity
-    style={styles.playButton}
-    activeOpacity={0.85}
-    onPress={handleGoToPlay}
-  >
-    <Text style={styles.playButtonText}>¡A jugar!  →</Text>
-  </TouchableOpacity>
-)}
+          <button
+            type="button"
+            onClick={handleGoToPlay}
+            style={{
+              backgroundColor: MAI_THEME.primary,
+              color: '#FFFFFF',
+              fontSize: 18,
+              fontWeight: 700,
+              letterSpacing: 0.5,
+              paddingTop: 16,
+              paddingBottom: 16,
+              paddingLeft: 40,
+              paddingRight: 40,
+              borderRadius: 18,
+              border: 'none',
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            ¡A jugar!  →
+          </button>
+        ) : (
+          <TouchableOpacity
+            style={styles.playButton}
+            activeOpacity={0.85}
+            onPress={handleGoToPlay}
+          >
+            <Text style={styles.playButtonText}>¡A jugar!  →</Text>
+          </TouchableOpacity>
+        )}
 
         {/* Footer */}
         <View style={styles.footer}>
