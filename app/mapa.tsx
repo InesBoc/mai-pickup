@@ -1,0 +1,674 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Image,
+  TouchableOpacity,
+  ActivityIndicator,
+  Platform,
+  Alert,
+} from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import * as Location from 'expo-location';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { db } from '../config/firebase';
+import { MAI_THEME } from '../config/theme';
+
+let WebViewComponent: any = null;
+if (Platform.OS !== 'web') {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    WebViewComponent = require('react-native-webview').WebView;
+  } catch {
+    WebViewComponent = null;
+  }
+}
+
+interface Tesoro {
+  id: string;
+  titulo: string;
+  codigoQr: string;
+  latitud: number;
+  longitud: number;
+  estado: 'disponible' | 'encontrado';
+}
+
+const DEFAULT_LAT = -24.71761;
+const DEFAULT_LNG = -65.40527;
+const ZONE_RADIUS_METERS = 100;
+
+function getDistanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const toRad = (v: number) => (v * Math.PI) / 180;
+  const R = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+function getTempFeedback(distanceMeters: number | null) {
+  if (distanceMeters === null) {
+    return {
+      label: 'Buscando señal...',
+      detail: 'Por ahora no hay regalos activos. ¡Atentx al Instagram @maicosmetics.tuc!',
+      color: MAI_THEME.textMuted,
+    };
+  }
+
+  const edgeDistance = Math.max(0, Math.round(distanceMeters - ZONE_RADIUS_METERS));
+
+  if (distanceMeters <= ZONE_RADIUS_METERS) {
+    return {
+      label: '¡Caliente, caliente!',
+      detail:
+        distanceMeters < 15
+          ? 'Estás muy cerca del escondite. ¡Buscá el QR y escanealo!'
+          : `Estás adentro de la zona de ${ZONE_RADIUS_METERS} m (~${Math.round(distanceMeters)} m al centro).`,
+      color: MAI_THEME.hot,
+    };
+  }
+
+  if (distanceMeters <= 250) {
+    return {
+      label: 'Tibio, tibio...',
+      detail: `Faltan unos ${edgeDistance} m hasta el borde de la zona (${ZONE_RADIUS_METERS} m).`,
+      color: MAI_THEME.warm,
+    };
+  }
+
+  return {
+    label: 'Frío, frío...',
+    detail: `Faltan unos ${edgeDistance} m hasta la zona del tesoro.`,
+    color: MAI_THEME.cold,
+  };
+}
+
+function buildLeafletHtml(params: {
+  userLat: number;
+  userLng: number;
+  targetLat: number | null;
+  targetLng: number | null;
+  radiusMeters: number;
+  recenterNonce: number;
+}) {
+  const { userLat, userLng, targetLat, targetLng, radiusMeters, recenterNonce } = params;
+  const hasTarget = targetLat !== null && targetLng !== null;
+
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    html, body, #map {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background: #E8F1F5;
+    }
+    .zone-pill {
+      background: rgba(255, 255, 255, 0.95);
+      color: #4A152B;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-weight: 700;
+      font-size: 12px;
+      padding: 6px 12px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+      white-space: nowrap;
+      border: 1px solid rgba(216, 58, 118, 0.25);
+    }
+    .user-dot-wrap {
+      width: 24px;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .user-dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #D83A76;
+      border: 3px solid #FFFFFF;
+      box-shadow: 0 2px 8px rgba(74, 21, 43, 0.45);
+    }
+    .leaflet-control-attribution {
+      font-size: 9px !important;
+      background: rgba(255, 255, 255, 0.72) !important;
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const userLat = ${userLat};
+    const userLng = ${userLng};
+    const hasTarget = ${hasTarget};
+    const targetLat = ${hasTarget ? targetLat : 'null'};
+    const targetLng = ${hasTarget ? targetLng : 'null'};
+    const radiusMeters = ${radiusMeters};
+    const nonce = ${recenterNonce};
+
+    const map = L.map('map', {
+      zoomControl: false,
+      attributionControl: true
+    }).setView([userLat, userLng], 16);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(map);
+
+    const userIcon = L.divIcon({
+      className: '',
+      html: '<div class="user-dot-wrap"><div class="user-dot"></div></div>',
+      iconSize: [24, 24],
+      iconAnchor: [12, 12]
+    });
+
+    const userMarker = L.marker([userLat, userLng], { icon: userIcon, zIndexOffset: 500 }).addTo(map);
+
+    const bounds = [[userLat, userLng]];
+
+    if (hasTarget && targetLat !== null && targetLng !== null) {
+      const zoneCircle = L.circle([targetLat, targetLng], {
+        radius: radiusMeters,
+        color: '#2B6CB0',
+        weight: 2.5,
+        dashArray: '7, 7',
+        fillColor: '#63B3ED',
+        fillOpacity: 0.22
+      }).addTo(map);
+
+      const zoneLabel = L.divIcon({
+        className: '',
+        html: '<div class="zone-pill">Zona del regalo (${radiusMeters} m)</div>',
+        iconSize: [140, 28],
+        iconAnchor: [70, 38]
+      });
+
+      L.marker([targetLat, targetLng], { icon: zoneLabel, interactive: false }).addTo(map);
+
+      L.polyline([[userLat, userLng], [targetLat, targetLng]], {
+        color: '#2B6CB0',
+        weight: 3,
+        opacity: 0.75
+      }).addTo(map);
+
+      bounds.push([targetLat, targetLng]);
+
+      if (nonce === 0) {
+        map.fitBounds(bounds, { padding: [70, 70], maxZoom: 17 });
+      } else {
+        map.setView([userLat, userLng], 17, { animate: true });
+      }
+    } else {
+      map.setView([userLat, userLng], 16);
+    }
+  </script>
+</body>
+</html>`;
+}
+
+export default function MapaScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ lat?: string; lng?: string }>();
+
+  const initialLat = params.lat ? parseFloat(params.lat) : DEFAULT_LAT;
+  const initialLng = params.lng ? parseFloat(params.lng) : DEFAULT_LNG;
+
+  const [userCoords, setUserCoords] = useState<{ lat: number; lng: number }>({
+    lat: Number.isNaN(initialLat) ? DEFAULT_LAT : initialLat,
+    lng: Number.isNaN(initialLng) ? DEFAULT_LNG : initialLng,
+  });
+  const [tesoros, setTesoros] = useState<Tesoro[]>([]);
+  const [loadingTesoros, setLoadingTesoros] = useState(true);
+  const [recenterNonce, setRecenterNonce] = useState(0);
+  const [webViewKey, setWebViewKey] = useState(0);
+
+  const NativeWebViewRef = useRef<any>(null);
+  const NativeWebView = useMemo(() => {
+    if (Platform.OS === 'web') return null;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      return require('react-native-webview').WebView;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    const q = query(collection(db, 'tesoros'), where('estado', '==', 'disponible'));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list: Tesoro[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            titulo: data.titulo || 'Regalo MAI',
+            codigoQr: data.codigoQr || '',
+            latitud: Number(data.latitud),
+            longitud: Number(data.longitud),
+            estado: data.estado === 'encontrado' ? 'encontrado' : 'disponible',
+          };
+        });
+        setTesoros(list.filter((t) => !Number.isNaN(t.latitud) && !Number.isNaN(t.longitud)));
+        setLoadingTesoros(false);
+      },
+      (err) => {
+        console.error('Error escuchando tesoros disponibles:', err);
+        setLoadingTesoros(false);
+      }
+    );
+
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    let sub: Location.LocationSubscription | null = null;
+    let cancelled = false;
+
+    const startWatching = async () => {
+      try {
+        if (Platform.OS === 'web') {
+          if (typeof navigator !== 'undefined' && navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+              (pos) => {
+                if (!cancelled) {
+                  setUserCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+                }
+              },
+              () => {}
+            );
+          }
+          return;
+        }
+
+        const { status } = await Location.getForegroundPermissionsAsync();
+        if (status !== 'granted') return;
+
+        sub = await Location.watchPositionAsync(
+          {
+            accuracy: Location.Accuracy.High,
+            timeInterval: 4000,
+            distanceInterval: 3,
+          },
+          (loc) => {
+            if (!cancelled) {
+              setUserCoords({
+                lat: loc.coords.latitude,
+                lng: loc.coords.longitude,
+              });
+            }
+          }
+        );
+      } catch (e) {
+        console.warn('No se pudo seguir la ubicación:', e);
+      }
+    };
+
+    startWatching();
+
+    return () => {
+      cancelled = true;
+      if (sub) sub.remove();
+    };
+  }, []);
+
+  const nearestTesoro = useMemo(() => {
+    if (tesoros.length === 0) return null;
+    let best: { tesoro: Tesoro; distance: number } | null = null;
+
+    for (const item of tesoros) {
+      const dist = getDistanceMeters(userCoords.lat, userCoords.lng, item.latitud, item.longitud);
+      if (!best || dist < best.distance) {
+        best = { tesoro: item, distance: dist };
+      }
+    }
+    return best;
+  }, [tesoros, userCoords.lat, userCoords.lng]);
+
+  const feedback = useMemo(
+    () => getTempFeedback(nearestTesoro ? nearestTesoro.distance : null),
+    [nearestTesoro]
+  );
+
+  const handleRecenter = async () => {
+    setRecenterNonce((n) => n + 1);
+    setWebViewKey((k) => k + 1);
+    try {
+      if (Platform.OS !== 'web') {
+        const current = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.High,
+        });
+        setUserCoords({ lat: current.coords.latitude, lng: current.coords.longitude });
+      }
+    } catch {
+      // Mantiene las últimas coordenadas válidas
+    }
+  };
+
+  const handleOpenScanner = () => {
+    router.push('/escaner' as any);
+  };
+
+  const mapHtml = useMemo(
+    () =>
+      buildLeafletHtml({
+        userLat: userCoords.lat,
+        userLng: userCoords.lng,
+        targetLat: nearestTesoro ? nearestTesoro.tesoro.latitud : null,
+        targetLng: nearestTesoro ? nearestTesoro.tesoro.longitud : null,
+        radiusMeters: ZONE_RADIUS_METERS,
+        recenterNonce,
+      }),
+    [
+      userCoords.lat,
+      userCoords.lng,
+      nearestTesoro?.tesoro.latitud,
+      nearestTesoro?.tesoro.longitud,
+      recenterNonce,
+    ]
+  );
+
+  const remainingCount = tesoros.length;
+  const counterLabel =
+    remainingCount === 1
+      ? 'Quedan 1 regalo · ¡se agotan!'
+      : `Quedan ${remainingCount} regalos · ¡se agotan!`;
+
+  return (
+    <View style={styles.screen}>
+      {/* Mapa de fondo a pantalla completa */}
+      <View style={styles.mapLayer}>
+        {Platform.OS === 'web' ? (
+          <iframe
+            key={webViewKey}
+            title="Mapa Tesoros MAI"
+            srcDoc={mapHtml}
+            style={{ width: '100%', height: '100%', border: 'none' }}
+          />
+        ) : WebViewComponent ? (
+          <WebViewComponent
+            key={webViewKey}
+            ref={NativeWebViewRef}
+            originWhitelist={['*']}
+            source={{ html: mapHtml, baseUrl: 'https://localhost' }}
+            javaScriptEnabled
+            domStorageEnabled
+            mixedContentMode="always"
+            setSupportMultipleWindows={false}
+            style={styles.webview}
+          />
+        ) : (
+          <View style={styles.fallbackMapBox}>
+            <Text style={styles.fallbackTitle}>Radar de Tesoros MAI</Text>
+            <Text style={styles.fallbackSub}>
+              Falta react-native-webview para mostrar el mapa en Android.
+            </Text>
+            <Text style={styles.fallbackSub}>
+              Tu GPS: {userCoords.lat.toFixed(5)}, {userCoords.lng.toFixed(5)}
+            </Text>
+            {nearestTesoro ? (
+              <Text style={styles.fallbackSub}>
+                Premio ({ZONE_RADIUS_METERS} m): {nearestTesoro.tesoro.latitud.toFixed(5)},{' '}
+                {nearestTesoro.tesoro.longitud.toFixed(5)}
+              </Text>
+            ) : null}
+          </View>
+        )}
+      </View>
+
+      {/* Barra superior: Logo + Contador */}
+      <View style={[styles.topOverlay, { top: Math.max(insets.top + 10, 18) }]}>
+        <TouchableOpacity
+          style={styles.logoBadge}
+          onPress={() => router.replace('/' as any)}
+          activeOpacity={0.85}
+        >
+          <Image
+            source={require('../assets/images/logo-mai.png')}
+            style={styles.logoImg}
+            resizeMode="cover"
+          />
+        </TouchableOpacity>
+
+        <View style={styles.counterPill}>
+          {loadingTesoros ? (
+            <ActivityIndicator size="small" color={MAI_THEME.primary} />
+          ) : (
+            <Text style={styles.counterPillText}>{counterLabel}</Text>
+          )}
+        </View>
+      </View>
+
+      {/* Controles inferiores: Tarjeta de pista + Botón recentrar + Escanear QR */}
+      <View
+        style={[
+          styles.bottomOverlay,
+          { paddingBottom: Math.max(insets.bottom + 28, 36) },
+        ]}
+      >
+        <View style={styles.infoAndRecenterRow}>
+          <View style={styles.clueCard}>
+            <View style={styles.clueHeader}>
+              <View style={[styles.statusDot, { backgroundColor: feedback.color }]} />
+              <Text style={[styles.clueTitle, { color: feedback.color }]}>{feedback.label}</Text>
+            </View>
+            <Text style={styles.clueDetail}>{feedback.detail}</Text>
+          </View>
+
+          <TouchableOpacity
+            style={styles.recenterBtn}
+            onPress={handleRecenter}
+            activeOpacity={0.85}
+            accessibilityLabel="Centrar en mi ubicación"
+          >
+            <View style={styles.recenterOuter}>
+              <View style={styles.recenterInner} />
+            </View>
+          </TouchableOpacity>
+        </View>
+
+        <TouchableOpacity
+          style={styles.scanButton}
+          onPress={handleOpenScanner}
+          activeOpacity={0.88}
+        >
+          <Text style={styles.scanButtonText}>⛶  Escanear QR</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+    backgroundColor: MAI_THEME.background,
+    position: 'relative',
+  },
+ mapLayer: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: '#E3EEF5',
+  },
+  webview: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+    backgroundColor: 'transparent',
+  },
+  fallbackMapBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: MAI_THEME.background,
+  },
+  fallbackTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: MAI_THEME.textMain,
+    marginBottom: 8,
+  },
+  fallbackSub: {
+    fontSize: 14,
+    color: MAI_THEME.textMuted,
+    marginBottom: 4,
+  },
+  topOverlay: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    zIndex: 10,
+  },
+  logoBadge: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: MAI_THEME.surface,
+    borderWidth: 2.5,
+    borderColor: MAI_THEME.primary,
+    overflow: 'hidden',
+    elevation: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+  },
+  logoImg: {
+    width: '100%',
+    height: '100%',
+  },
+  counterPill: {
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 11,
+    paddingHorizontal: 18,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderColor: MAI_THEME.secondary,
+    elevation: 5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.14,
+    shadowRadius: 6,
+  },
+  counterPillText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: MAI_THEME.textMain,
+  },
+  bottomOverlay: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    bottom: 0,
+    gap: 12,
+    zIndex: 10,
+  },
+  infoAndRecenterRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 10,
+  },
+  clueCard: {
+    flex: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderRadius: 20,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(216, 58, 118, 0.18)',
+    elevation: 7,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+  },
+  clueHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 4,
+  },
+  statusDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  clueTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  clueDetail: {
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: MAI_THEME.textMuted,
+    fontWeight: '500',
+  },
+  recenterBtn: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: MAI_THEME.secondary,
+    elevation: 7,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+  },
+  recenterOuter: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: MAI_THEME.textMain,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recenterInner: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: MAI_THEME.primary,
+  },
+  scanButton: {
+    width: '100%',
+    backgroundColor: MAI_THEME.primary,
+    paddingVertical: 17,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 8,
+    shadowColor: MAI_THEME.primaryDark,
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+  },
+  scanButtonText: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+  },
+});
