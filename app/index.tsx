@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -21,13 +21,22 @@ export default function WelcomeScreen() {
   const [showPinModal, setShowPinModal] = useState(false);
   const [pinInput, setPinInput] = useState('');
 
-  const isWeb = Platform.OS === 'web';
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      console.log('WelcomeScreen montado');
+    }
+  }, []);
+
+  const showMessage = (title: string, message: string) => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.alert(`${title}: ${message}`);
+    } else {
+      Alert.alert(title, message);
+    }
+  };
 
   const handleSecretTap = () => {
     tapCounterRef.current += 1;
-    if (isWeb) {
-      console.log('Toque logo #', tapCounterRef.current);
-    }
     if (tapCounterRef.current >= 5) {
       tapCounterRef.current = 0;
       setShowPinModal(true);
@@ -35,16 +44,6 @@ export default function WelcomeScreen() {
   };
 
   const handleGoToPlay = () => {
-    if (isWeb && typeof window !== 'undefined') {
-      window.alert('¡Clic detectado! Yendo a /permiso');
-      router.push('/permiso' as any);
-      setTimeout(() => {
-        if (!window.location.pathname.endsWith('/permiso')) {
-          window.location.assign('/permiso');
-        }
-      }, 150);
-      return;
-    }
     router.push('/permiso' as any);
   };
 
@@ -52,174 +51,33 @@ export default function WelcomeScreen() {
     if (pinInput.trim() === ADMIN_PIN) {
       setShowPinModal(false);
       setPinInput('');
-      if (isWeb && typeof window !== 'undefined') {
-        router.push('/admin' as any);
-        setTimeout(() => {
-          if (!window.location.pathname.includes('/admin')) {
-            window.location.assign('/admin');
-          }
-        }, 150);
-        return;
-      }
       router.push('/admin' as any);
     } else {
-      if (isWeb) {
-        window.alert('PIN incorrecto');
-      } else {
-        Alert.alert('Error', 'PIN incorrecto');
-      }
+      showMessage('Error', 'PIN incorrecto');
     }
   };
 
-  const renderPinDialogContent = () => (
-    <View style={styles.modalCard}>
-      <Text style={styles.modalTitle}>Acceso Administrador</Text>
-      <Text style={styles.modalSubtitle}>Ingresá el PIN de MAI Cosmetics</Text>
-      <TextInput
-        style={styles.pinInput}
-        value={pinInput}
-        onChangeText={setPinInput}
-        placeholder="****"
-        keyboardType="numeric"
-        secureTextEntry
-        maxLength={6}
-      />
-      <View style={styles.modalButtons}>
-        <TouchableOpacity
-          style={[styles.modalBtn, styles.cancelBtn]}
-          onPress={() => {
-            setShowPinModal(false);
-            setPinInput('');
-          }}
-        >
-          <Text style={styles.cancelBtnText}>Cancelar</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.modalBtn, styles.confirmBtn]} onPress={handleVerifyPin}>
-          <Text style={styles.confirmBtnText}>Entrar</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-
   return (
-    <View
-      style={[
-        styles.screen,
-        isWeb
-          ? ({
-              minHeight: '100dvh',
-              width: '100%',
-              boxSizing: 'border-box',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: MAI_THEME.background,
-              padding: 20,
-            } as any)
-          : null,
-      ]}
-    >
-      <View
-        style={[
-          styles.container,
-          isWeb
-            ? ({
-                width: '100%',
-                maxWidth: 440,
-                boxSizing: 'border-box',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 16,
-              } as any)
-            : null,
-        ]}
-      >
+    <View style={styles.screen}>
+      <View style={styles.container}>
         {/* Logo superior pequeño (5 toques para Admin) */}
-        {isWeb ? (
-          <button
-            type="button"
-            onClick={handleSecretTap}
-            style={{
-              width: 68,
-              height: 68,
-              borderRadius: '50%',
-              overflow: 'hidden',
-              backgroundColor: MAI_THEME.surface,
-              border: `2.5px solid ${MAI_THEME.primary}`,
-              padding: 0,
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            <img
-              src="/logo-mai.png"
-              alt="Logo MAI Cosmetics"
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit: 'cover',
-                display: 'block',
-                pointerEvents: 'none',
-              }}
-            />
-          </button>
-        ) : (
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={handleSecretTap}
-            style={styles.topLogoWrapper}
-          >
-            <Image
-              source={require('../assets/images/logo-mai.png')}
-              style={styles.topLogo}
-              resizeMode="cover"
-            />
-          </TouchableOpacity>
-        )}
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={handleSecretTap}
+          style={styles.topLogoWrapper}
+        >
+          <Image
+            source={require('../assets/images/logo-mai.png')}
+            style={styles.topLogo}
+            resizeMode="cover"
+          />
+        </TouchableOpacity>
 
         {/* Ilustración central con estrellitas */}
-        <View
-          style={[
-            styles.centerArtContainer,
-            isWeb
-              ? ({
-                  width: 240,
-                  height: 240,
-                  position: 'relative',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                } as any)
-              : null,
-          ]}
-        >
+        <View style={styles.centerArtContainer}>
+          <Text style={[styles.sparkle, { top: 6, left: 16, fontSize: 22 }]}>✦</Text>
           <Text
-            style={[
-              styles.sparkle,
-              { top: 6, left: 16, fontSize: 22 },
-              isWeb ? ({ position: 'absolute', top: 6, left: 16, fontSize: 22 } as any) : null,
-            ]}
-          >
-            ✦
-          </Text>
-          <Text
-            style={[
-              styles.sparkle,
-              { top: 36, right: 12, fontSize: 16, color: MAI_THEME.primary },
-              isWeb
-                ? ({
-                    position: 'absolute',
-                    top: 36,
-                    right: 12,
-                    fontSize: 16,
-                    color: MAI_THEME.primary,
-                  } as any)
-                : null,
-            ]}
+            style={[styles.sparkle, { top: 36, right: 12, fontSize: 16, color: MAI_THEME.primary }]}
           >
             ✦
           </Text>
@@ -227,193 +85,76 @@ export default function WelcomeScreen() {
             style={[
               styles.sparkle,
               { bottom: 26, left: 10, fontSize: 14, color: MAI_THEME.primaryDark },
-              isWeb
-                ? ({
-                    position: 'absolute',
-                    bottom: 26,
-                    left: 10,
-                    fontSize: 14,
-                    color: MAI_THEME.primaryDark,
-                  } as any)
-                : null,
             ]}
           >
             ✦
           </Text>
-          <Text
-            style={[
-              styles.sparkle,
-              { bottom: 12, right: 20, fontSize: 20 },
-              isWeb ? ({ position: 'absolute', bottom: 12, right: 20, fontSize: 20 } as any) : null,
-            ]}
-          >
-            ✦
-          </Text>
+          <Text style={[styles.sparkle, { bottom: 12, right: 20, fontSize: 20 }]}>✦</Text>
 
-          <View
-            style={[
-              styles.mainLogoCircle,
-              isWeb
-                ? ({
-                    width: 196,
-                    height: 196,
-                    borderRadius: 98,
-                    overflow: 'hidden',
-                    backgroundColor: MAI_THEME.surface,
-                    borderWidth: 6,
-                    borderColor: '#FFFFFF',
-                  } as any)
-                : null,
-            ]}
-          >
-            {isWeb ? (
-              <img
-                src="/logo-mai.png"
-                alt="MAI Cosmetics"
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'cover',
-                  display: 'block',
-                }}
-              />
-            ) : (
-              <Image
-                source={require('../assets/images/logo-mai.png')}
-                style={styles.mainLogo}
-                resizeMode="cover"
-              />
-            )}
+          <View style={styles.mainLogoCircle}>
+            <Image
+              source={require('../assets/images/logo-mai.png')}
+              style={styles.mainLogo}
+              resizeMode="cover"
+            />
           </View>
         </View>
 
         {/* Textos principales */}
-        <View
-          style={[
-            styles.textContainer,
-            isWeb
-              ? ({
-                  width: '100%',
-                  maxWidth: 340,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                } as any)
-              : null,
-          ]}
-        >
-          <Text
-            style={[
-              styles.title,
-              isWeb
-                ? ({
-                    fontSize: 34,
-                    fontWeight: '800',
-                    color: MAI_THEME.textMain,
-                    textAlign: 'center',
-                    marginBottom: 8,
-                    width: '100%',
-                  } as any)
-                : null,
-            ]}
-          >
-            Tesoros MAI
-          </Text>
-          <Text
-            style={[
-              styles.subtitle,
-              isWeb
-                ? ({
-                    fontSize: 16,
-                    lineHeight: 23,
-                    color: MAI_THEME.textMuted,
-                    textAlign: 'center',
-                    fontWeight: '500',
-                    width: '100%',
-                  } as any)
-                : null,
-            ]}
-          >
+        <View style={styles.textContainer}>
+          <Text style={styles.title}>Tesoros MAI</Text>
+          <Text style={styles.subtitle}>
             Encontrá un regalo escondido en Tafí Viejo y escaneá el QR para ganarte un premio.
           </Text>
         </View>
 
         {/* Botón principal */}
-        {isWeb ? (
-          <button
-            type="button"
-            onClick={handleGoToPlay}
-            style={{
-              backgroundColor: MAI_THEME.primary,
-              color: '#FFFFFF',
-              fontSize: 18,
-              fontWeight: 700,
-              letterSpacing: 0.5,
-              paddingTop: 16,
-              paddingBottom: 16,
-              paddingLeft: 40,
-              paddingRight: 40,
-              borderRadius: 18,
-              border: 'none',
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            ¡A jugar!  →
-          </button>
-        ) : (
-          <TouchableOpacity
-            style={styles.playButton}
-            activeOpacity={0.85}
-            onPress={handleGoToPlay}
-          >
-            <Text style={styles.playButtonText}>¡A jugar!  →</Text>
-          </TouchableOpacity>
-        )}
+        <TouchableOpacity
+          style={styles.playButton}
+          activeOpacity={0.85}
+          onPress={handleGoToPlay}
+        >
+          <Text style={styles.playButtonText}>¡A jugar!  →</Text>
+        </TouchableOpacity>
 
         {/* Footer */}
         <View style={styles.footer}>
-          <Text
-            style={[
-              styles.footerText,
-              isWeb
-                ? ({
-                    fontSize: 13,
-                    color: MAI_THEME.textMuted,
-                    fontWeight: '600',
-                    textAlign: 'center',
-                  } as any)
-                : null,
-            ]}
-          >
-            @maicosmetics.tuc  ·  San Martín 529
-          </Text>
+          <Text style={styles.footerText}>@maicosmetics.tuc  ·  San Martín 529</Text>
         </View>
       </View>
 
       {/* Modal PIN Administrador */}
-      {isWeb ? (
-        showPinModal ? (
-          <div
-            style={{
-              position: 'fixed',
-              inset: 0,
-              backgroundColor: 'rgba(74, 21, 43, 0.5)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: 20,
-              zIndex: 9999,
-            }}
-          >
-            {renderPinDialogContent()}
-          </div>
-        ) : null
-      ) : (
-        <Modal visible={showPinModal} transparent animationType="fade">
-          <View style={styles.modalOverlay}>{renderPinDialogContent()}</View>
-        </Modal>
-      )}
+      <Modal visible={showPinModal} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Acceso Administrador</Text>
+            <Text style={styles.modalSubtitle}>Ingresá el PIN de MAI Cosmetics</Text>
+            <TextInput
+              style={styles.pinInput}
+              value={pinInput}
+              onChangeText={setPinInput}
+              placeholder="****"
+              keyboardType="numeric"
+              secureTextEntry
+              maxLength={6}
+            />
+            <View style={styles.modalButtons}>
+              <TouchableOpacity
+                style={[styles.modalBtn, styles.cancelBtn]}
+                onPress={() => {
+                  setShowPinModal(false);
+                  setPinInput('');
+                }}
+              >
+                <Text style={styles.cancelBtnText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.modalBtn, styles.confirmBtn]} onPress={handleVerifyPin}>
+                <Text style={styles.confirmBtnText}>Entrar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -426,6 +167,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 20,
+    ...(Platform.OS === 'web' ? ({ minHeight: '100vh' } as any) : {}),
   },
   container: {
     width: '100%',
