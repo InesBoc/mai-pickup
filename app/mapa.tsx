@@ -7,12 +7,13 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Platform,
-  Alert,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import * as Location from 'expo-location';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFonts, Pacifico_400Regular } from '@expo-google-fonts/pacifico';
+import { Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
 import { db } from '../config/firebase';
 import { MAI_THEME } from '../config/theme';
 
@@ -175,12 +176,12 @@ function buildLeafletHtml(params: {
       iconAnchor: [12, 12]
     });
 
-    const userMarker = L.marker([userLat, userLng], { icon: userIcon, zIndexOffset: 500 }).addTo(map);
+    L.marker([userLat, userLng], { icon: userIcon, zIndexOffset: 500 }).addTo(map);
 
     const bounds = [[userLat, userLng]];
 
     if (hasTarget && targetLat !== null && targetLng !== null) {
-      const zoneCircle = L.circle([targetLat, targetLng], {
+      L.circle([targetLat, targetLng], {
         radius: radiusMeters,
         color: '#2B6CB0',
         weight: 2.5,
@@ -223,6 +224,11 @@ export default function MapaScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ lat?: string; lng?: string }>();
+
+  const [fontsLoaded] = useFonts({
+    Pacifico_400Regular,
+    Montserrat_800ExtraBold,
+  });
 
   const initialLat = params.lat ? parseFloat(params.lat) : DEFAULT_LAT;
   const initialLng = params.lng ? parseFloat(params.lng) : DEFAULT_LNG;
@@ -382,6 +388,10 @@ export default function MapaScreen() {
     ]
   );
 
+  if (!fontsLoaded) {
+    return null;
+  }
+
   const remainingCount = tesoros.length;
   const counterLabel =
     remainingCount === 1
@@ -413,7 +423,8 @@ export default function MapaScreen() {
           />
         ) : (
           <View style={styles.fallbackMapBox}>
-            <Text style={styles.fallbackTitle}>Radar de Tesoros MAI</Text>
+            <Text style={styles.fallbackTitle}>Tesoros Mai</Text>
+            <Text style={styles.fallbackBrand}>BY MAI COSMETICS</Text>
             <Text style={styles.fallbackSub}>
               Falta react-native-webview para mostrar el mapa en Android.
             </Text>
@@ -457,7 +468,7 @@ export default function MapaScreen() {
       <View
         style={[
           styles.bottomOverlay,
-          { paddingBottom: Math.max(insets.bottom + 28, 36) },
+          { paddingBottom: Math.max(insets.bottom + 28, Platform.OS === 'web' ? 68 : 36) },
         ]}
       >
         <View style={styles.infoAndRecenterRow}>
@@ -501,7 +512,7 @@ const styles = StyleSheet.create({
     backgroundColor: MAI_THEME.background,
     position: 'relative',
   },
- mapLayer: {
+  mapLayer: {
     ...StyleSheet.absoluteFill,
     backgroundColor: '#E3EEF5',
   },
@@ -519,15 +530,24 @@ const styles = StyleSheet.create({
     backgroundColor: MAI_THEME.background,
   },
   fallbackTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: MAI_THEME.textMain,
-    marginBottom: 8,
+    fontFamily: 'Pacifico_400Regular',
+    fontSize: 32,
+    lineHeight: 46,
+    color: '#C23B6C',
+    marginBottom: 2,
+  },
+  fallbackBrand: {
+    fontFamily: 'Montserrat_800ExtraBold',
+    fontSize: 12,
+    letterSpacing: 1.6,
+    color: MAI_THEME.primaryDark,
+    marginBottom: 10,
   },
   fallbackSub: {
     fontSize: 14,
     color: MAI_THEME.textMuted,
     marginBottom: 4,
+    textAlign: 'center',
   },
   topOverlay: {
     position: 'absolute',
@@ -570,8 +590,9 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
   },
   counterPillText: {
-    fontSize: 15,
-    fontWeight: '800',
+    fontFamily: 'Montserrat_800ExtraBold',
+    fontSize: 12.5,
+    letterSpacing: 0.4,
     color: MAI_THEME.textMain,
   },
   bottomOverlay: {
@@ -613,8 +634,9 @@ const styles = StyleSheet.create({
     borderRadius: 5,
   },
   clueTitle: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontFamily: 'Pacifico_400Regular',
+    fontSize: 22,
+    lineHeight: 32,
   },
   clueDetail: {
     fontSize: 13.5,
@@ -666,9 +688,9 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
   },
   scanButtonText: {
+    fontFamily: 'Montserrat_800ExtraBold',
     color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: '800',
-    letterSpacing: 0.4,
+    fontSize: 15,
+    letterSpacing: 1,
   },
 });

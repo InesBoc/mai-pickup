@@ -13,12 +13,23 @@ import {
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFonts, Pacifico_400Regular } from '@expo-google-fonts/pacifico';
+import { Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
 import { MAI_THEME } from '../config/theme';
 
 export default function PermisoScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(false);
+
+  const [fontsLoaded] = useFonts({
+    Pacifico_400Regular,
+    Montserrat_800ExtraBold,
+  });
+
+  if (!fontsLoaded) {
+    return null;
+  }
 
   const showNotice = (title: string, message: string) => {
     if (Platform.OS === 'web') {
@@ -91,7 +102,7 @@ export default function PermisoScreen() {
         styles.scrollContainer,
         {
           paddingTop: Math.max(insets.top + 16, 24),
-          paddingBottom: Math.max(insets.bottom + 24, 32),
+          paddingBottom: Math.max(insets.bottom + 24, Platform.OS === 'web' ? 88 : 32),
         },
       ]}
       style={styles.rootScroll}
@@ -135,6 +146,7 @@ export default function PermisoScreen() {
 
         {/* Título y descripción */}
         <View style={styles.textBlock}>
+          <Text style={styles.kicker}>BY MAI COSMETICS</Text>
           <Text style={styles.title}>Necesitamos tu ubicación</Text>
           <Text style={styles.subtitle}>
             Así te mostramos la zona del regalo más cercano (en un radio de 100 m) y te avisamos si
@@ -293,10 +305,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 8,
   },
+  kicker: {
+    fontFamily: 'Montserrat_800ExtraBold',
+    fontSize: 12,
+    letterSpacing: 1.6,
+    color: MAI_THEME.primaryDark,
+    textAlign: 'center',
+    marginBottom: 4,
+  },
   title: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: MAI_THEME.textMain,
+    fontFamily: 'Pacifico_400Regular',
+    fontSize: 30,
+    lineHeight: 44,
+    color: '#C23B6C',
     textAlign: 'center',
     marginBottom: 10,
   },
@@ -329,8 +350,9 @@ const styles = StyleSheet.create({
     borderRadius: 5,
   },
   tempLabel: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Montserrat_800ExtraBold',
+    fontSize: 12,
+    letterSpacing: 0.6,
     color: MAI_THEME.textMain,
   },
   actionsBlock: {
@@ -351,18 +373,20 @@ const styles = StyleSheet.create({
       : { elevation: 4 }),
   },
   primaryBtnText: {
+    fontFamily: 'Montserrat_800ExtraBold',
     color: '#FFFFFF',
-    fontSize: 17,
-    fontWeight: '700',
+    fontSize: 15,
+    letterSpacing: 0.8,
   },
   secondaryBtn: {
     paddingVertical: 8,
     paddingHorizontal: 16,
   },
   secondaryBtnText: {
+    fontFamily: 'Montserrat_800ExtraBold',
     color: MAI_THEME.textMain,
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: 13,
+    letterSpacing: 0.6,
     textDecorationLine: 'underline',
   },
   hintText: {

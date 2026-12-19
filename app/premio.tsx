@@ -9,6 +9,8 @@ import {
   Platform,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFonts, Pacifico_400Regular } from '@expo-google-fonts/pacifico';
+import { Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
 import QRCode from 'react-native-qrcode-svg';
 import { MAI_THEME } from '../config/theme';
 import { getWonPrizeLocally } from '../utils/playerPrize';
@@ -17,6 +19,15 @@ export default function PremioScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ premio?: string; codigoCanje?: string }>();
   const savedPrize = getWonPrizeLocally();
+
+  const [fontsLoaded] = useFonts({
+    Pacifico_400Regular,
+    Montserrat_800ExtraBold,
+  });
+
+  if (!fontsLoaded) {
+    return null;
+  }
 
   const premioNombre = params.premio || savedPrize?.premio || 'Regalo MAI Cosmetics';
   const codigoCanje = params.codigoCanje || savedPrize?.codigoCanje || 'MAI-7777';
@@ -99,9 +110,10 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 24,
+    justifyContent: 'flex-start',
+    paddingTop: 24,
     paddingHorizontal: 16,
+    paddingBottom: Platform.OS === 'web' ? 104 : 48,
   },
   card: {
     width: '100%',
@@ -123,17 +135,19 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   kicker: {
+    fontFamily: 'Montserrat_800ExtraBold',
     fontSize: 13,
-    fontWeight: '800',
-    letterSpacing: 1.5,
+    letterSpacing: 1.6,
     color: MAI_THEME.primaryDark,
+    textAlign: 'center',
   },
   prizeTitle: {
-    fontSize: 28,
-    fontWeight: '900',
-    color: MAI_THEME.textMain,
+    fontFamily: 'Pacifico_400Regular',
+    fontSize: 30,
+    color: '#C23B6C',
     textAlign: 'center',
-    lineHeight: 34,
+    lineHeight: 44,
+    paddingHorizontal: 4,
   },
   qrCard: {
     backgroundColor: '#FFF8F3',
@@ -205,6 +219,7 @@ const styles = StyleSheet.create({
   },
   homeBtn: {
     marginTop: 8,
+    marginBottom: 8,
     backgroundColor: MAI_THEME.primary,
     paddingVertical: 14,
     paddingHorizontal: 32,

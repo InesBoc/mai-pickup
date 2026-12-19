@@ -11,6 +11,8 @@ import {
   Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useFonts, Pacifico_400Regular } from '@expo-google-fonts/pacifico';
+import { Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
 import { MAI_THEME } from '../config/theme';
 
 const ADMIN_PIN = '2026';
@@ -21,11 +23,20 @@ export default function WelcomeScreen() {
   const [showPinModal, setShowPinModal] = useState(false);
   const [pinInput, setPinInput] = useState('');
 
+  const [fontsLoaded] = useFonts({
+    Pacifico_400Regular,
+    Montserrat_800ExtraBold,
+  });
+
   useEffect(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       console.log('WelcomeScreen montado');
     }
   }, []);
+
+  if (!fontsLoaded) {
+    return null;
+  }
 
   const showMessage = (title: string, message: string) => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -102,7 +113,8 @@ export default function WelcomeScreen() {
 
         {/* Textos principales */}
         <View style={styles.textContainer}>
-          <Text style={styles.title}>Tesoros MAI</Text>
+          <Text style={styles.title}>Tesoros Mai</Text>
+          <Text style={styles.brandTag}>BY MAI COSMETICS</Text>
           <Text style={styles.subtitle}>
             Encontrá un regalo escondido en Tafí Viejo y escaneá el QR para ganarte un premio.
           </Text>
@@ -225,10 +237,19 @@ const styles = StyleSheet.create({
     maxWidth: 340,
   },
   title: {
-    fontSize: 34,
-    fontWeight: '800',
-    color: MAI_THEME.textMain,
-    marginBottom: 8,
+    fontFamily: 'Pacifico_400Regular',
+    fontSize: 40,
+    color: '#C23B6C',
+    textAlign: 'center',
+    lineHeight: 54,
+  },
+  brandTag: {
+    fontFamily: 'Montserrat_800ExtraBold',
+    fontSize: 13,
+    color: '#C23B6C',
+    letterSpacing: 1.8,
+    marginTop: 2,
+    marginBottom: 14,
     textAlign: 'center',
   },
   subtitle: {
