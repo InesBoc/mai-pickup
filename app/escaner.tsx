@@ -10,7 +10,6 @@ import {
   Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { CameraView, useCameraPermissions, BarcodeScanningResult } from 'expo-camera';
 import {
   collection,
   query,
@@ -40,11 +39,9 @@ function generarCodigoCanje(): string {
 
 export default function EscanerScreen() {
   const router = useRouter();
-  const [permission, requestPermission] = useCameraPermissions();
-  const [scannedLocked, setScannedLocked] = useState(false);
+  const [submittingLocked, setSubmittingLocked] = useState(false);
   const [validating, setValidating] = useState(false);
   const [manualCode, setManualCode] = useState('');
-  const [showManual, setShowManual] = useState(false);
 
   const notify = (title: string, message: string, onClose?: () => void) => {
     if (Platform.OS === 'web') {
@@ -55,11 +52,11 @@ export default function EscanerScreen() {
     }
   };
 
-  const procesarCodigoQr = async (rawCode: string) => {
+  const procesarCodigoVoucher = async (rawCode: string) => {
     const code = rawCode.trim().toUpperCase();
     if (!code || validating) return;
 
-    setScannedLocked(true);
+    setSubmittingLocked(true);
     setValidating(true);
 
     try {
@@ -75,7 +72,7 @@ export default function EscanerScreen() {
           'Premio ya obtenido',
           'Ya ganaste un premio en esta edición de Tesoros MAI. Solo se permite un premio por persona.',
           () => {
-            setScannedLocked(false);
+            setSubmittingLocked(false);
             router.replace({
               pathname: '/premio' as any,
               params: {
@@ -88,6 +85,7 @@ export default function EscanerScreen() {
         return;
       }
 
+      // Mantiene la consulta actual por `codigoQr` para no romper documentos existentes en Firestore.
       const q = query(collection(db, 'tesoros'), where('codigoQr', '==', code));
       const snap = await getDocs(q);
 
@@ -95,8 +93,8 @@ export default function EscanerScreen() {
         setValidating(false);
         notify(
           'Código no reconocido',
-          'Ese QR no corresponde a un tesoro activo de MAI Cosmetics.',
-          () => setScannedLocked(false)
+          'Ese código no corresponde a un tesoro activo de MAI Cosmetics.',
+          () => setSubmittingLocked(false)
         );
         return;
       }
@@ -110,7 +108,7 @@ export default function EscanerScreen() {
           '¡Ups! Ya fue encontrado',
           'Este regalo ya lo encontró otra persona. ¡Seguí buscando en el mapa!',
           () => {
-            setScannedLocked(false);
+            setSubmittingLocked(false);
             router.back();
           }
         );
@@ -155,24 +153,15 @@ export default function EscanerScreen() {
         },
       });
     } catch (error) {
-      console.error('[CANJE] Error al validar/guardar QR:', error);
+      console.error('[CANJE] Error al validar/guardar código:', error);
       setValidating(false);
       notify(
         'Error de conexión',
         'No pudimos verificar el código en este momento. Intentá nuevamente.',
-        () => setScannedLocked(false)
+        () => setSubmittingLocked(false)
       );
     }
   };
-
-  const handleBarcodeScanned = (result: BarcodeScanningResult) => {
-    if (scannedLocked || validating) return;
-    if (result?.data) {
-      procesarCodigoQr(result.data);
-    }
-  };
-
-  const hasPermission = Boolean(permission?.granted);
 
   return (
     <View style={styles.container}>
@@ -185,16 +174,11 @@ export default function EscanerScreen() {
         >
           <Text style={styles.backBtnText}>‹ Volver</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Escanear QR</Text>
-        <TouchableOpacity
-          style={styles.manualToggle}
-          onPress={() => setShowManual((prev) => !prev)}
-        >
-          <Text style={styles.manualToggleText}>{showManual ? 'Cámara' : 'Código'}</Text>
-        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Ingresar código</Text>
+        <View style={styles.headerSpacer} />
       </View>
 
-      {/* Cuerpo: Cámara o Ingreso manual */}
+      {/* Cuerpo: Ingreso manual */}
       <View style={styles.body}>
         {validating ? (
           <View style={styles.centerBox}>
@@ -202,49 +186,30 @@ export default function EscanerScreen() {
             <Text style={styles.infoTitle}>Validando tu tesoro...</Text>
             <Text style={styles.infoSub}>Reservando tu premio en MAI Cosmetics</Text>
           </View>
-        ) : showManual ? (
+        ) : (
           <View style={styles.manualCard}>
-            <Text style={styles.infoTitle}>Ingresá el código del QR</Text>
+            <Text style={styles.infoTitle}>Ingresá el código del voucher</Text>
             <Text style={styles.infoSub}>
-              Si la cámara no abre o estás probando el juego, escribí el código del tesoro.
+              Escribí tal como figura el código que encontraste en el tesoro.
             </Text>
             <TextInput
               style={styles.input}
               placeholder="Ej: MAI-GLOSS-01"
               placeholderTextColor="#B08596"
               autoCapitalize="characters"
+              autoCorrect={false}
               value={manualCode}
               onChangeText={setManualCode}
+              editable={!submittingLocked}
             />
             <TouchableOpacity
-              style={styles.primaryBtn}
-              onPress={() => procesarCodigoQr(manualCode)}
+              style={[styles.primaryBtn, submittingLocked && styles.primaryBtnDisabled]}
+              onPress={() => procesarCodigoVoucher(manualCode)}
+              disabled={submittingLocked}
+              activeOpacity={0.85}
             >
               <Text style={styles.primaryBtnText}>Canjear código</Text>
             </TouchableOpacity>
-          </View>
-        ) : !hasPermission ? (
-          <View style={styles.centerBox}>
-            <Text style={styles.infoTitle}>Permiso de cámara</Text>
-            <Text style={styles.infoSub}>
-              Necesitamos tu cámara para escanear el QR escondido y liberar tu premio.
-            </Text>
-            <TouchableOpacity style={styles.primaryBtn} onPress={requestPermission}>
-              <Text style={styles.primaryBtnText}>Activar cámara</Text>
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <View style={styles.cameraFrame}>
-            <CameraView
-              style={styles.camera}
-              facing="back"
-              barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-              onBarcodeScanned={scannedLocked ? undefined : handleBarcodeScanned}
-            />
-            <View style={styles.overlayGuide} pointerEvents="none">
-              <View style={styles.qrBox} />
-              <Text style={styles.guideText}>Apuntá al código QR del regalo</Text>
-            </View>
           </View>
         )}
       </View>
@@ -284,18 +249,8 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: MAI_THEME.textMain,
   },
-  manualToggle: {
-    backgroundColor: '#FFFFFF',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: MAI_THEME.secondary,
-  },
-  manualToggleText: {
-    color: MAI_THEME.primaryDark,
-    fontWeight: '700',
-    fontSize: 13,
+  headerSpacer: {
+    width: 76,
   },
   body: {
     flex: 1,
@@ -318,6 +273,8 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 400,
     gap: 12,
+    borderWidth: 1.5,
+    borderColor: '#F3C6D6',
   },
   infoTitle: {
     fontSize: 20,
@@ -350,47 +307,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 4,
   },
+  primaryBtnDisabled: {
+    opacity: 0.6,
+  },
   primaryBtnText: {
     color: '#FFFFFF',
     fontWeight: '800',
     fontSize: 16,
-  },
-  cameraFrame: {
-    width: '100%',
-    maxWidth: 420,
-    height: 480,
-    borderRadius: 24,
-    overflow: 'hidden',
-    position: 'relative',
-    backgroundColor: '#000000',
-  },
-  camera: {
-    flex: 1,
-    width: '100%',
-    height: '100%',
-  },
-  overlayGuide: {
-    ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.22)',
-    gap: 16,
-  },
-  qrBox: {
-    width: 220,
-    height: 220,
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
-    borderRadius: 20,
-    backgroundColor: 'transparent',
-  },
-  guideText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 14,
-    backgroundColor: 'rgba(74, 21, 43, 0.75)',
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    borderRadius: 12,
   },
 });

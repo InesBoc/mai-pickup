@@ -68,7 +68,7 @@ function getTempFeedback(distanceMeters: number | null) {
       label: '¡Caliente, caliente!',
       detail:
         distanceMeters < 15
-          ? 'Estás muy cerca del escondite. ¡Buscá el QR y escanealo!'
+          ? 'Estás muy cerca del escondite. ¡Buscá el voucher y cargá su código!'
           : `Estás adentro de la zona de ${ZONE_RADIUS_METERS} m (~${Math.round(distanceMeters)} m al centro).`,
       color: MAI_THEME.hot,
     };
@@ -243,15 +243,6 @@ export default function MapaScreen() {
   const [webViewKey, setWebViewKey] = useState(0);
 
   const NativeWebViewRef = useRef<any>(null);
-  const NativeWebView = useMemo(() => {
-    if (Platform.OS === 'web') return null;
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      return require('react-native-webview').WebView;
-    } catch {
-      return null;
-    }
-  }, []);
 
   useEffect(() => {
     const q = query(collection(db, 'tesoros'), where('estado', '==', 'disponible'));
@@ -365,7 +356,7 @@ export default function MapaScreen() {
     }
   };
 
-  const handleOpenScanner = () => {
+  const handleOpenCodeEntry = () => {
     router.push('/escaner' as any);
   };
 
@@ -464,7 +455,7 @@ export default function MapaScreen() {
         </View>
       </View>
 
-      {/* Controles inferiores: Tarjeta de pista + Botón recentrar + Escanear QR */}
+      {/* Controles inferiores: Tarjeta de pista + Botón recentrar + Ingresar código */}
       <View
         style={[
           styles.bottomOverlay,
@@ -493,11 +484,11 @@ export default function MapaScreen() {
         </View>
 
         <TouchableOpacity
-          style={styles.scanButton}
-          onPress={handleOpenScanner}
+          style={styles.codeButton}
+          onPress={handleOpenCodeEntry}
           activeOpacity={0.88}
         >
-          <Text style={styles.scanButtonText}>⛶  Escanear QR</Text>
+          <Text style={styles.codeButtonText}>Ingresar código</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -674,7 +665,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: MAI_THEME.primary,
   },
-  scanButton: {
+  codeButton: {
     width: '100%',
     backgroundColor: MAI_THEME.primary,
     paddingVertical: 17,
@@ -687,7 +678,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 10,
   },
-  scanButtonText: {
+  codeButtonText: {
     fontFamily: 'Montserrat_800ExtraBold',
     color: '#FFFFFF',
     fontSize: 15,

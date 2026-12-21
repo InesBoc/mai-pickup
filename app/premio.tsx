@@ -11,7 +11,6 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useFonts, Pacifico_400Regular } from '@expo-google-fonts/pacifico';
 import { Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
-import QRCode from 'react-native-qrcode-svg';
 import { MAI_THEME } from '../config/theme';
 import { getWonPrizeLocally } from '../utils/playerPrize';
 
@@ -47,19 +46,12 @@ export default function PremioScreen() {
         <Text style={styles.kicker}>¡FELICITACIONES!</Text>
         <Text style={styles.prizeTitle}>¡Ganaste {premioNombre}!</Text>
 
-        {/* QR de canje + código alternativo */}
-        <View style={styles.qrCard}>
-          <View style={styles.qrBox}>
-            <QRCode
-              value={codigoCanje}
-              size={170}
-              color={MAI_THEME.textMain}
-              backgroundColor="#FFFFFF"
-            />
-          </View>
+        {/* Código de canje */}
+        <View style={styles.codeCard}>
+          <Text style={styles.codeLabel}>TU CÓDIGO DE CANJE</Text>
           <Text style={styles.codeText}>{codigoCanje}</Text>
           <Text style={styles.codeHint}>
-            Si no pueden escanear el QR, dictá este código.
+            Dictá o mostrá este código en el local para retirar tu premio.
           </Text>
         </View>
 
@@ -149,32 +141,34 @@ const styles = StyleSheet.create({
     lineHeight: 44,
     paddingHorizontal: 4,
   },
-  qrCard: {
+  codeCard: {
     backgroundColor: '#FFF8F3',
     borderRadius: 22,
-    padding: 20,
+    paddingVertical: 24,
+    paddingHorizontal: 20,
     width: '100%',
     alignItems: 'center',
     borderWidth: 1.5,
     borderColor: '#F3C6D6',
     marginTop: 4,
   },
-  qrBox: {
-    backgroundColor: '#FFFFFF',
-    padding: 14,
-    borderRadius: 16,
-    marginBottom: 12,
+  codeLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1.5,
+    color: MAI_THEME.primaryDark,
+    marginBottom: 8,
   },
   codeText: {
-    fontSize: 22,
+    fontSize: 28,
     fontWeight: '900',
-    letterSpacing: 2,
+    letterSpacing: 2.5,
     color: MAI_THEME.textMain,
   },
   codeHint: {
     fontSize: 12,
     color: MAI_THEME.textMuted,
-    marginTop: 4,
+    marginTop: 8,
     textAlign: 'center',
   },
   screenshotNote: {
