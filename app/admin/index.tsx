@@ -104,7 +104,7 @@ function AdminControlMap({
           .bindPopup(
             `<strong>${item.titulo}</strong><br/>Estado: ${
               isAvail ? 'DISPONIBLE' : 'ENCONTRADO'
-            }<br/>QR: ${item.codigoQr}${
+            }<br/>Código: ${item.codigoQr}${
               item.codigoCanje ? `<br/>Canje: ${item.codigoCanje}` : ''
             }`
           );
@@ -156,7 +156,7 @@ export default function AdminScreen() {
   const [locLoading, setLocLoading] = useState(false);
 
   const [titulo, setTitulo] = useState('');
-  const [codigoQr, setCodigoQr] = useState('');
+  const [codigoVoucher, setCodigoVoucher] = useState('');
   const [latitud, setLatitud] = useState(DEFAULT_LAT);
   const [longitud, setLongitud] = useState(DEFAULT_LNG);
   const [mapKey, setMapKey] = useState(0);
@@ -237,12 +237,12 @@ export default function AdminScreen() {
 
   const handleCreateTesoro = async () => {
     const cleanTitulo = titulo.trim();
-    const cleanQr = codigoQr.trim().toUpperCase();
+    const cleanCode = codigoVoucher.trim().toUpperCase();
     const numLat = parseFloat(latitud.replace(',', '.'));
     const numLng = parseFloat(longitud.replace(',', '.'));
 
-    if (!cleanTitulo || !cleanQr) {
-      notify('Campos incompletos', 'Completá el nombre del premio y el código que tendrá el QR.');
+    if (!cleanTitulo || !cleanCode) {
+      notify('Campos incompletos', 'Completá el nombre del premio y el código del voucher.');
       return;
     }
 
@@ -253,9 +253,10 @@ export default function AdminScreen() {
 
     setSaving(true);
     try {
+      // Se mantiene el campo `codigoQr` en Firestore para compatibilidad con el flujo de canje actual.
       await addDoc(collection(db, 'tesoros'), {
         titulo: cleanTitulo,
-        codigoQr: cleanQr,
+        codigoQr: cleanCode,
         latitud: numLat,
         longitud: numLng,
         estado: 'disponible',
@@ -263,7 +264,7 @@ export default function AdminScreen() {
       });
 
       setTitulo('');
-      setCodigoQr('');
+      setCodigoVoucher('');
       setSaving(false);
       notify('¡Guardado!', `El tesoro "${cleanTitulo}" ya está activo para los jugadores.`);
     } catch (error) {
@@ -351,14 +352,15 @@ export default function AdminScreen() {
             onChangeText={setTitulo}
           />
 
-          <Text style={styles.label}>Código del QR físico escondido</Text>
+          <Text style={styles.label}>Código del voucher escondido</Text>
           <TextInput
             style={styles.input}
-            placeholder="Ej: MAI-GLOSS-01"
+            placeholder="Ej: MAI-VOUCHER-01"
             placeholderTextColor="#B08596"
             autoCapitalize="characters"
-            value={codigoQr}
-            onChangeText={setCodigoQr}
+            autoCorrect={false}
+            value={codigoVoucher}
+            onChangeText={setCodigoVoucher}
           />
 
           <View style={styles.gpsHeaderRow}>
@@ -442,7 +444,7 @@ export default function AdminScreen() {
                         </Text>
                       </View>
                     </View>
-                    <Text style={styles.itemMeta}>QR: {item.codigoQr}</Text>
+                    <Text style={styles.itemMeta}>Código: {item.codigoQr}</Text>
                     <Text style={styles.itemMeta}>
                       GPS: {item.latitud.toFixed(5)}, {item.longitud.toFixed(5)}
                     </Text>
