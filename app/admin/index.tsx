@@ -1,28 +1,28 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import * as Location from 'expo-location';
+import { useRouter } from 'expo-router';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  TouchableOpacity,
-  ScrollView,
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  updateDoc,
+} from 'firebase/firestore';
+import { useEffect, useMemo, useState } from 'react';
+import {
   ActivityIndicator,
   Alert,
   Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
-import {
-  collection,
-  addDoc,
-  onSnapshot,
-  query,
-  orderBy,
-  updateDoc,
-  deleteDoc,
-  doc,
-  serverTimestamp,
-} from 'firebase/firestore';
-import * as Location from 'expo-location';
 import { db } from '../../config/firebase';
 import { MAI_THEME } from '../../config/theme';
 
@@ -159,6 +159,7 @@ export default function AdminScreen() {
   const [codigoVoucher, setCodigoVoucher] = useState('');
   const [latitud, setLatitud] = useState(DEFAULT_LAT);
   const [longitud, setLongitud] = useState(DEFAULT_LNG);
+  const [coordsSource, setCoordsSource] = useState<'default' | 'gps' | 'manual'>('default');
   const [mapKey, setMapKey] = useState(0);
 
   const notify = (title: string, msg: string) => {
@@ -207,13 +208,17 @@ export default function AdminScreen() {
           (pos) => {
             setLatitud(pos.coords.latitude.toFixed(6));
             setLongitud(pos.coords.longitude.toFixed(6));
+            setCoordsSource('gps');
             setLocLoading(false);
           },
-          () => {
+          (err) => {
             setLocLoading(false);
-            notify('GPS', 'No se pudo obtener tu ubicación actual. Revisá los permisos.');
+            notify(
+              'GPS',
+              `No se pudo obtener tu ubicación (${err.code}: ${err.message}). Podés escribirla o revisar permisos.`
+            );
           },
-          { enableHighAccuracy: true }
+          { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
         );
         return;
       }
@@ -228,6 +233,7 @@ export default function AdminScreen() {
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
       setLatitud(pos.coords.latitude.toFixed(6));
       setLongitud(pos.coords.longitude.toFixed(6));
+      setCoordsSource('gps');
       setLocLoading(false);
     } catch {
       setLocLoading(false);
@@ -265,6 +271,7 @@ export default function AdminScreen() {
 
       setTitulo('');
       setCodigoVoucher('');
+      setCoordsSource('default');
       setSaving(false);
       notify('¡Guardado!', `El tesoro "${cleanTitulo}" ya está activo para los jugadores.`);
     } catch (error) {
@@ -382,7 +389,10 @@ export default function AdminScreen() {
               <TextInput
                 style={styles.input}
                 value={latitud}
-                onChangeText={setLatitud}
+                onChangeText={(v) => {
+                  setLatitud(v);
+                  setCoordsSource('manual');
+                }}
                 keyboardType="numeric"
               />
             </View>
@@ -391,11 +401,23 @@ export default function AdminScreen() {
               <TextInput
                 style={styles.input}
                 value={longitud}
-                onChangeText={setLongitud}
+                onChangeText={(v) => {
+                  setLongitud(v);
+                  setCoordsSource('manual');
+                }}
                 keyboardType="numeric"
               />
             </View>
           </View>
+
+          <Text style={styles.miniLabel}>
+            Origen de coordenadas:{' '}
+            {coordsSource === 'gps'
+              ? 'GPS actualizado'
+              : coordsSource === 'manual'
+                ? 'Manual'
+                : 'Por defecto (revisá antes de guardar)'}
+          </Text>
 
           <TouchableOpacity
             style={[styles.saveBtn, saving && { opacity: 0.75 }]}
@@ -619,6 +641,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: MAI_THEME.textMuted,
     marginBottom: 4,
+    marginTop: 4,
   },
   input: {
     borderWidth: 1.5,
