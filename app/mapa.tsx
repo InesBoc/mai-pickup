@@ -41,8 +41,9 @@ interface TesoroConDistancia extends Tesoro {
   isNearest: boolean;
 }
 
-const DEFAULT_LAT = -24.71761;
-const DEFAULT_LNG = -65.40527;
+// Coordenadas por defecto en Tafí Viejo, Tucumán
+const DEFAULT_LAT = -26.7325;
+const DEFAULT_LNG = -65.2594;
 // 100 m de diámetro => 50 m de radio para L.circle
 const ZONE_DIAMETER_METERS = 100;
 const ZONE_RADIUS_METERS = ZONE_DIAMETER_METERS / 2;
@@ -193,8 +194,9 @@ function buildLeafletHtml(params: {
 
     const map = L.map('map', {
       zoomControl: false,
-      attributionControl: true
-    }).setView([userLat, userLng], 16);
+      attributionControl: true,
+      minZoom: 13
+    }).setView([userLat, userLng], 15);
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
@@ -212,52 +214,77 @@ function buildLeafletHtml(params: {
 
     const bounds = [[userLat, userLng]];
 
-    tesoros.forEach((t) => {
-      const isNearest = !!t.isNearest;
+    tesoros.forEach((t, i) => {
+      try {
+        if (
+          typeof t.lat !== 'number' ||
+          typeof t.lng !== 'number' ||
+          Number.isNaN(t.lat) ||
+          Number.isNaN(t.lng)
+        ) {
+          return;
+        }
 
-      L.circle([t.lat, t.lng], {
-        radius: radiusMeters,
-        color: isNearest ? '#D83A76' : '#2B6CB0',
-        weight: isNearest ? 3 : 2,
-        dashArray: isNearest ? null : '6, 6',
-        fillColor: isNearest ? '#F472B6' : '#63B3ED',
-        fillOpacity: isNearest ? 0.25 : 0.16
-      }).addTo(map);
+        const isNearest = !!t.isNearest;
 
-      const labelText = (isNearest ? '★ ' : '') + 'Regalo sorpresa (' + diameterMeters + ' m)';
-      const zoneLabel = L.divIcon({
-        className: '',
-        html: '<div class="zone-pill ' + (isNearest ? 'zone-pill--nearest' : '') + '">' + labelText + '</div>',
-        iconSize: [185, 28],
-        iconAnchor: [92, 36]
-      });
-
-      L.marker([t.lat, t.lng], {
-        icon: zoneLabel,
-        interactive: false,
-        zIndexOffset: isNearest ? 500 : 100
-      }).addTo(map);
-
-      if (isNearest) {
-        L.polyline([[userLat, userLng], [t.lat, t.lng]], {
-          color: '#D83A76',
-          weight: 3,
-          dashArray: '6, 6',
-          opacity: 0.85
+        L.circle([t.lat, t.lng], {
+          radius: radiusMeters,
+          color: isNearest ? '#D83A76' : '#2B6CB0',
+          weight: isNearest ? 3 : 2.5,
+          dashArray: isNearest ? undefined : '6, 6',
+          fillColor: isNearest ? '#F472B6' : '#63B3ED',
+          fillOpacity: isNearest ? 0.25 : 0.18
         }).addTo(map);
-      }
 
-      bounds.push([t.lat, t.lng]);
+        L.circleMarker([t.lat, t.lng], {
+          radius: 5,
+          color: '#FFFFFF',
+          weight: 2,
+          fillColor: isNearest ? '#D83A76' : '#2B6CB0',
+          fillOpacity: 1
+        }).addTo(map);
+
+        const labelText = (isNearest ? '★ ' : '') + 'Regalo sorpresa (' + diameterMeters + ' m)';
+        const zoneLabel = L.divIcon({
+          className: '',
+          html: '<div class="zone-pill ' + (isNearest ? 'zone-pill--nearest' : '') + '">' + labelText + '</div>',
+          iconSize: [185, 28],
+          iconAnchor: [92, 36]
+        });
+
+        L.marker([t.lat, t.lng], {
+          icon: zoneLabel,
+          interactive: false,
+          zIndexOffset: isNearest ? 500 : 100
+        }).addTo(map);
+
+        if (isNearest) {
+          L.polyline([[userLat, userLng], [t.lat, t.lng]], {
+            color: '#D83A76',
+            weight: 3,
+            dashArray: '6, 6',
+            opacity: 0.85
+          }).addTo(map);
+        }
+
+        bounds.push([t.lat, t.lng]);
+      } catch (err) {
+        console.error('Error dibujando tesoro #' + i, t, err);
+      }
     });
 
     if (tesoros.length > 0) {
       if (nonce === 0) {
-        map.fitBounds(bounds, { padding: [70, 70], maxZoom: 17 });
+        const validBounds = L.latLngBounds(bounds);
+        map.fitBounds(validBounds, { padding: [60, 60], maxZoom: 16 });
+        if (map.getZoom() < 14) {
+          map.setView([userLat, userLng], 15);
+        }
       } else {
         map.setView([userLat, userLng], 17, { animate: true });
       }
     } else {
-      map.setView([userLat, userLng], 16);
+      map.setView([userLat, userLng], 15);
     }
   </script>
 </body>
@@ -310,7 +337,6 @@ export default function MapaScreen() {
             Number.isFinite(t.longitud) &&
             !(t.latitud === 0 && t.longitud === 0)
         );
-        console.log('[Mapa] tesoros disponibles:', validos.length, validos.map((x) => x.id));
         setTesoros(validos);
         setLoadingTesoros(false);
       },
@@ -560,6 +586,7 @@ const styles = StyleSheet.create({
   mapLayer: {
     ...StyleSheet.absoluteFill,
     backgroundColor: '#E3EEF5',
+    zIndex: 1,
   },
   webview: {
     flex: 1,
@@ -601,7 +628,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    zIndex: 10,
+    zIndex: 1000,
+    elevation: 10,
   },
   logoBadge: {
     width: 54,
@@ -646,7 +674,8 @@ const styles = StyleSheet.create({
     right: 16,
     bottom: 0,
     gap: 12,
-    zIndex: 10,
+    zIndex: 1000,
+    elevation: 10,
   },
   infoAndRecenterRow: {
     flexDirection: 'row',
