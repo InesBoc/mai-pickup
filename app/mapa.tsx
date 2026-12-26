@@ -47,6 +47,15 @@ const DEFAULT_LNG = -65.40527;
 const ZONE_DIAMETER_METERS = 100;
 const ZONE_RADIUS_METERS = ZONE_DIAMETER_METERS / 2;
 
+function parseCoord(val: unknown): number {
+  if (typeof val === 'number') return val;
+  if (typeof val === 'string') {
+    const normalized = val.trim().replace(',', '.');
+    return Number(normalized);
+  }
+  return NaN;
+}
+
 function getDistanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const toRad = (v: number) => (v * Math.PI) / 180;
   const R = 6371000;
@@ -76,8 +85,8 @@ function getTempFeedback(nearest: TesoroConDistancia | null) {
       label: '¡Caliente, caliente!',
       detail:
         distanceMeters < 15
-          ? `Estás muy cerca de "${nearest.titulo}". ¡Buscá el voucher y cargá su código!`
-          : `Estás adentro de la zona de ${ZONE_DIAMETER_METERS} m de "${nearest.titulo}" (~${Math.round(distanceMeters)} m al centro).`,
+          ? 'Estás muy cerca de un regalo sorpresa. ¡Buscá el voucher y cargá su código!'
+          : `Estás adentro de una zona de ${ZONE_DIAMETER_METERS} m (~${Math.round(distanceMeters)} m al centro).`,
       color: MAI_THEME.hot,
     };
   }
@@ -85,24 +94,16 @@ function getTempFeedback(nearest: TesoroConDistancia | null) {
   if (distanceMeters <= 250) {
     return {
       label: 'Tibio, tibio...',
-      detail: `El más cercano es "${nearest.titulo}": faltan unos ${edgeDistance} m hasta el borde de su zona.`,
+      detail: `El regalo más cercano está a unos ${edgeDistance} m del borde de su zona.`,
       color: MAI_THEME.warm,
     };
   }
 
   return {
     label: 'Frío, frío...',
-    detail: `El más cercano es "${nearest.titulo}": faltan unos ${edgeDistance} m hasta su zona.`,
+    detail: `El regalo más cercano está a unos ${edgeDistance} m de su zona.`,
     color: MAI_THEME.cold,
   };
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }
 
 function buildLeafletHtml(params: {
@@ -116,9 +117,9 @@ function buildLeafletHtml(params: {
   const { userLat, userLng, tesoros, radiusMeters, diameterMeters, recenterNonce } = params;
 
   const serializedTesoros = JSON.stringify(
-    tesoros.map((t) => ({
+    tesoros.map((t, idx) => ({
       id: t.id,
-      titulo: escapeHtml(t.titulo || 'Regalo MAI'),
+      numero: idx + 1,
       lat: t.latitud,
       lng: t.longitud,
       distanceMeters: Math.round(t.distanceMeters),
@@ -220,15 +221,15 @@ function buildLeafletHtml(params: {
         weight: isNearest ? 3 : 2,
         dashArray: isNearest ? null : '6, 6',
         fillColor: isNearest ? '#F472B6' : '#63B3ED',
-        fillOpacity: isNearest ? 0.25 : 0.14
+        fillOpacity: isNearest ? 0.25 : 0.16
       }).addTo(map);
 
-      const labelText = (isNearest ? '★ ' : '') + t.titulo + ' (' + diameterMeters + ' m)';
+      const labelText = (isNearest ? '★ ' : '') + 'Regalo sorpresa (' + diameterMeters + ' m)';
       const zoneLabel = L.divIcon({
         className: '',
         html: '<div class="zone-pill ' + (isNearest ? 'zone-pill--nearest' : '') + '">' + labelText + '</div>',
-        iconSize: [190, 28],
-        iconAnchor: [95, 36]
+        iconSize: [185, 28],
+        iconAnchor: [92, 36]
       });
 
       L.marker([t.lat, t.lng], {
@@ -273,8 +274,8 @@ export default function MapaScreen() {
     Montserrat_800ExtraBold,
   });
 
-  const initialLat = params.lat ? parseFloat(params.lat) : DEFAULT_LAT;
-  const initialLng = params.lng ? parseFloat(params.lng) : DEFAULT_LNG;
+  const initialLat = params.lat ? parseCoord(params.lat) : DEFAULT_LAT;
+  const initialLng = params.lng ? parseCoord(params.lng) : DEFAULT_LNG;
 
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number }>({
     lat: Number.isNaN(initialLat) ? DEFAULT_LAT : initialLat,
@@ -298,12 +299,19 @@ export default function MapaScreen() {
             id: d.id,
             titulo: data.titulo || 'Regalo MAI',
             codigoQr: data.codigoQr || '',
-            latitud: Number(data.latitud),
-            longitud: Number(data.longitud),
+            latitud: parseCoord(data.latitud),
+            longitud: parseCoord(data.longitud),
             estado: data.estado === 'encontrado' ? 'encontrado' : 'disponible',
           };
         });
-        setTesoros(list.filter((t) => !Number.isNaN(t.latitud) && !Number.isNaN(t.longitud)));
+        const validos = list.filter(
+          (t) =>
+            Number.isFinite(t.latitud) &&
+            Number.isFinite(t.longitud) &&
+            !(t.latitud === 0 && t.longitud === 0)
+        );
+        console.log('[Mapa] tesoros disponibles:', validos.length, validos.map((x) => x.id));
+        setTesoros(validos);
         setLoadingTesoros(false);
       },
       (err) => {
