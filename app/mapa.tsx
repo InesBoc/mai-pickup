@@ -1,19 +1,19 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Image,
-  TouchableOpacity,
-  ActivityIndicator,
-  Platform,
-} from 'react-native';
+import { Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
+import { Pacifico_400Regular, useFonts } from '@expo-google-fonts/pacifico';
+import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
-import * as Location from 'expo-location';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  Platform,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFonts, Pacifico_400Regular } from '@expo-google-fonts/pacifico';
-import { Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
 import { db } from '../config/firebase';
 import { MAI_THEME } from '../config/theme';
 
@@ -36,9 +36,16 @@ interface Tesoro {
   estado: 'disponible' | 'encontrado';
 }
 
+interface TesoroConDistancia extends Tesoro {
+  distanceMeters: number;
+  isNearest: boolean;
+}
+
 const DEFAULT_LAT = -24.71761;
 const DEFAULT_LNG = -65.40527;
-const ZONE_RADIUS_METERS = 100;
+// 100 m de diámetro => 50 m de radio para L.circle
+const ZONE_DIAMETER_METERS = 100;
+const ZONE_RADIUS_METERS = ZONE_DIAMETER_METERS / 2;
 
 function getDistanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const toRad = (v: number) => (v * Math.PI) / 180;
@@ -52,8 +59,8 @@ function getDistanceMeters(lat1: number, lon1: number, lat2: number, lon2: numbe
   return R * c;
 }
 
-function getTempFeedback(distanceMeters: number | null) {
-  if (distanceMeters === null) {
+function getTempFeedback(nearest: TesoroConDistancia | null) {
+  if (!nearest) {
     return {
       label: 'Buscando señal...',
       detail: 'Por ahora no hay regalos activos. ¡Atentx al Instagram @maicosmetics.tuc!',
@@ -61,6 +68,7 @@ function getTempFeedback(distanceMeters: number | null) {
     };
   }
 
+  const distanceMeters = nearest.distanceMeters;
   const edgeDistance = Math.max(0, Math.round(distanceMeters - ZONE_RADIUS_METERS));
 
   if (distanceMeters <= ZONE_RADIUS_METERS) {
@@ -68,8 +76,8 @@ function getTempFeedback(distanceMeters: number | null) {
       label: '¡Caliente, caliente!',
       detail:
         distanceMeters < 15
-          ? 'Estás muy cerca del escondite. ¡Buscá el voucher y cargá su código!'
-          : `Estás adentro de la zona de ${ZONE_RADIUS_METERS} m (~${Math.round(distanceMeters)} m al centro).`,
+          ? `Estás muy cerca de "${nearest.titulo}". ¡Buscá el voucher y cargá su código!`
+          : `Estás adentro de la zona de ${ZONE_DIAMETER_METERS} m de "${nearest.titulo}" (~${Math.round(distanceMeters)} m al centro).`,
       color: MAI_THEME.hot,
     };
   }
@@ -77,28 +85,46 @@ function getTempFeedback(distanceMeters: number | null) {
   if (distanceMeters <= 250) {
     return {
       label: 'Tibio, tibio...',
-      detail: `Faltan unos ${edgeDistance} m hasta el borde de la zona (${ZONE_RADIUS_METERS} m).`,
+      detail: `El más cercano es "${nearest.titulo}": faltan unos ${edgeDistance} m hasta el borde de su zona.`,
       color: MAI_THEME.warm,
     };
   }
 
   return {
     label: 'Frío, frío...',
-    detail: `Faltan unos ${edgeDistance} m hasta la zona del tesoro.`,
+    detail: `El más cercano es "${nearest.titulo}": faltan unos ${edgeDistance} m hasta su zona.`,
     color: MAI_THEME.cold,
   };
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 function buildLeafletHtml(params: {
   userLat: number;
   userLng: number;
-  targetLat: number | null;
-  targetLng: number | null;
+  tesoros: TesoroConDistancia[];
   radiusMeters: number;
+  diameterMeters: number;
   recenterNonce: number;
 }) {
-  const { userLat, userLng, targetLat, targetLng, radiusMeters, recenterNonce } = params;
-  const hasTarget = targetLat !== null && targetLng !== null;
+  const { userLat, userLng, tesoros, radiusMeters, diameterMeters, recenterNonce } = params;
+
+  const serializedTesoros = JSON.stringify(
+    tesoros.map((t) => ({
+      id: t.id,
+      titulo: escapeHtml(t.titulo || 'Regalo MAI'),
+      lat: t.latitud,
+      lng: t.longitud,
+      distanceMeters: Math.round(t.distanceMeters),
+      isNearest: t.isNearest,
+    }))
+  );
 
   return `<!DOCTYPE html>
 <html>
@@ -119,12 +145,18 @@ function buildLeafletHtml(params: {
       color: #4A152B;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       font-weight: 700;
-      font-size: 12px;
-      padding: 6px 12px;
+      font-size: 11px;
+      padding: 5px 10px;
       border-radius: 12px;
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
       white-space: nowrap;
       border: 1px solid rgba(216, 58, 118, 0.25);
+      text-align: center;
+    }
+    .zone-pill--nearest {
+      background: #FFF0F6;
+      border-color: #D83A76;
+      color: #8B1545;
     }
     .user-dot-wrap {
       width: 24px;
@@ -153,10 +185,9 @@ function buildLeafletHtml(params: {
   <script>
     const userLat = ${userLat};
     const userLng = ${userLng};
-    const hasTarget = ${hasTarget};
-    const targetLat = ${hasTarget ? targetLat : 'null'};
-    const targetLng = ${hasTarget ? targetLng : 'null'};
+    const tesoros = ${serializedTesoros};
     const radiusMeters = ${radiusMeters};
+    const diameterMeters = ${diameterMeters};
     const nonce = ${recenterNonce};
 
     const map = L.map('map', {
@@ -176,37 +207,49 @@ function buildLeafletHtml(params: {
       iconAnchor: [12, 12]
     });
 
-    L.marker([userLat, userLng], { icon: userIcon, zIndexOffset: 500 }).addTo(map);
+    L.marker([userLat, userLng], { icon: userIcon, zIndexOffset: 600 }).addTo(map);
 
     const bounds = [[userLat, userLng]];
 
-    if (hasTarget && targetLat !== null && targetLng !== null) {
-      L.circle([targetLat, targetLng], {
+    tesoros.forEach((t) => {
+      const isNearest = !!t.isNearest;
+
+      L.circle([t.lat, t.lng], {
         radius: radiusMeters,
-        color: '#2B6CB0',
-        weight: 2.5,
-        dashArray: '7, 7',
-        fillColor: '#63B3ED',
-        fillOpacity: 0.22
+        color: isNearest ? '#D83A76' : '#2B6CB0',
+        weight: isNearest ? 3 : 2,
+        dashArray: isNearest ? null : '6, 6',
+        fillColor: isNearest ? '#F472B6' : '#63B3ED',
+        fillOpacity: isNearest ? 0.25 : 0.14
       }).addTo(map);
 
+      const labelText = (isNearest ? '★ ' : '') + t.titulo + ' (' + diameterMeters + ' m)';
       const zoneLabel = L.divIcon({
         className: '',
-        html: '<div class="zone-pill">Zona del regalo (${radiusMeters} m)</div>',
-        iconSize: [140, 28],
-        iconAnchor: [70, 38]
+        html: '<div class="zone-pill ' + (isNearest ? 'zone-pill--nearest' : '') + '">' + labelText + '</div>',
+        iconSize: [190, 28],
+        iconAnchor: [95, 36]
       });
 
-      L.marker([targetLat, targetLng], { icon: zoneLabel, interactive: false }).addTo(map);
-
-      L.polyline([[userLat, userLng], [targetLat, targetLng]], {
-        color: '#2B6CB0',
-        weight: 3,
-        opacity: 0.75
+      L.marker([t.lat, t.lng], {
+        icon: zoneLabel,
+        interactive: false,
+        zIndexOffset: isNearest ? 500 : 100
       }).addTo(map);
 
-      bounds.push([targetLat, targetLng]);
+      if (isNearest) {
+        L.polyline([[userLat, userLng], [t.lat, t.lng]], {
+          color: '#D83A76',
+          weight: 3,
+          dashArray: '6, 6',
+          opacity: 0.85
+        }).addTo(map);
+      }
 
+      bounds.push([t.lat, t.lng]);
+    });
+
+    if (tesoros.length > 0) {
       if (nonce === 0) {
         map.fitBounds(bounds, { padding: [70, 70], maxZoom: 17 });
       } else {
@@ -323,23 +366,32 @@ export default function MapaScreen() {
     };
   }, []);
 
-  const nearestTesoro = useMemo(() => {
-    if (tesoros.length === 0) return null;
-    let best: { tesoro: Tesoro; distance: number } | null = null;
+  const tesorosConDistancia = useMemo<TesoroConDistancia[]>(() => {
+    if (tesoros.length === 0) return [];
 
-    for (const item of tesoros) {
-      const dist = getDistanceMeters(userCoords.lat, userCoords.lng, item.latitud, item.longitud);
-      if (!best || dist < best.distance) {
-        best = { tesoro: item, distance: dist };
+    const withDist = tesoros.map((item) => ({
+      ...item,
+      distanceMeters: getDistanceMeters(userCoords.lat, userCoords.lng, item.latitud, item.longitud),
+      isNearest: false,
+    }));
+
+    let nearestIdx = 0;
+    for (let i = 1; i < withDist.length; i++) {
+      if (withDist[i].distanceMeters < withDist[nearestIdx].distanceMeters) {
+        nearestIdx = i;
       }
     }
-    return best;
+    withDist[nearestIdx].isNearest = true;
+
+    return withDist;
   }, [tesoros, userCoords.lat, userCoords.lng]);
 
-  const feedback = useMemo(
-    () => getTempFeedback(nearestTesoro ? nearestTesoro.distance : null),
-    [nearestTesoro]
+  const nearestTesoro = useMemo(
+    () => tesorosConDistancia.find((t) => t.isNearest) ?? null,
+    [tesorosConDistancia]
   );
+
+  const feedback = useMemo(() => getTempFeedback(nearestTesoro), [nearestTesoro]);
 
   const handleRecenter = async () => {
     setRecenterNonce((n) => n + 1);
@@ -365,18 +417,12 @@ export default function MapaScreen() {
       buildLeafletHtml({
         userLat: userCoords.lat,
         userLng: userCoords.lng,
-        targetLat: nearestTesoro ? nearestTesoro.tesoro.latitud : null,
-        targetLng: nearestTesoro ? nearestTesoro.tesoro.longitud : null,
+        tesoros: tesorosConDistancia,
         radiusMeters: ZONE_RADIUS_METERS,
+        diameterMeters: ZONE_DIAMETER_METERS,
         recenterNonce,
       }),
-    [
-      userCoords.lat,
-      userCoords.lng,
-      nearestTesoro?.tesoro.latitud,
-      nearestTesoro?.tesoro.longitud,
-      recenterNonce,
-    ]
+    [userCoords.lat, userCoords.lng, tesorosConDistancia, recenterNonce]
   );
 
   if (!fontsLoaded) {
@@ -424,8 +470,8 @@ export default function MapaScreen() {
             </Text>
             {nearestTesoro ? (
               <Text style={styles.fallbackSub}>
-                Premio ({ZONE_RADIUS_METERS} m): {nearestTesoro.tesoro.latitud.toFixed(5)},{' '}
-                {nearestTesoro.tesoro.longitud.toFixed(5)}
+                Más cercano ({ZONE_DIAMETER_METERS} m Ø): {nearestTesoro.latitud.toFixed(5)},{' '}
+                {nearestTesoro.longitud.toFixed(5)}
               </Text>
             ) : null}
           </View>
